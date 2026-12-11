@@ -17,6 +17,7 @@
 
   var menu = document.querySelector('.menu');
   var nav = document.getElementById('nav');
+  if (!menu || !nav) return; // the guide invite page has no menu
   menu.addEventListener('click', function () {
     var open = nav.classList.toggle('open');
     menu.setAttribute('aria-expanded', String(open));

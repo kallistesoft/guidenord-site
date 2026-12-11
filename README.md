@@ -26,6 +26,7 @@ Plain Node 22, no dependencies:
 | `assets/app/` | Screenshots of the app (EN, and FR in `fr/`), 540 px wide WebP, dark theme, test data only (dev Firebase mock guides, or the app's screens rendered with its test fakes); no real person's name, email or location |
 | `assets/` | `site.css` (the app's theme: palette from `core/designsystem` Color.kt, Barlow fonts), `site.js` (theme toggle, menu), logo, fonts, share images |
 | `tools/htaccess` | Copied to `site/.htaccess`: 404 page, caching |
+| `assets/guide.js`, `assets/guide.css` | The founding-guide invite page `/guide/?k=<key>` (EN `/en/guide/`): private (noindex, not in the sitemap or menus); the guide edits their contact and their offers through the invite Cloud Functions (guidenord-android `functions/`), with the app's 5-step offer form. Words in `INVITE` (tools/copy.mjs). `&env=dev` uses the dev Firebase project; on localhost `&emulator=1` (and `&project=demo-guidenord` for the emulator's project) uses the local Functions emulator |
 
 Each page opens in the visitor's language (`LANGUAGE_SCRIPT` in `tools/build.mjs`): the FR/EN link's last choice, else
 the browser's first French or English language, else English. Crawlers are not redirected.

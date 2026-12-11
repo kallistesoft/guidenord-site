@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { config } from './config.mjs';
 import { readdirSync } from 'node:fs';
-import { LANGS, LOCALE, PATHS, SPECIES, T, HOME, HUBS, GUIDES, TIPS, FAQ_PAGE, PRIVACY, DELETION, LEGAL, TERMS, PROVINCES_PAGE } from './copy.mjs';
+import { LANGS, LOCALE, PATHS, SPECIES, T, HOME, HUBS, GUIDES, TIPS, FAQ_PAGE, PRIVACY, DELETION, LEGAL, TERMS, PROVINCES_PAGE, INVITE } from './copy.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const OUT = join(ROOT, 'site');
@@ -41,7 +41,7 @@ const mailto = (subject, lang) => `mailto:${config.contact}?subject=${encodeURIC
 // Pages: each has a key shared by its translations, so the language switch and hreflang find each other.
 
 const pages = [];
-const page = (key, lang, path, render) => pages.push({ key, lang, path, render });
+const page = (key, lang, path, render, { hidden = false } = {}) => pages.push({ key, lang, path, render, hidden });
 const pathOf = (key, lang) => pages.find((p) => p.key === key && p.lang === lang)?.path;
 const speciesPath = (sp, lang) => (sp.d === 'hunting' ? PATHS.hunting : PATHS.fishing)[lang] + sp[lang][0] + '/';
 const articlePath = (a, lang) => PATHS.tips[lang] + a[lang].slug + '/';
@@ -152,6 +152,7 @@ function footer(lang) {
 }
 
 function layout(p, { title, description, body, ld = [], ogType = 'website' }) {
+  if (p.hidden) return hiddenLayout(p, { title, description, body });
   const { lang, key, path } = p;
   const t = fill(title, lang);
   const d = text(description, lang);
@@ -195,6 +196,56 @@ ${header(lang, key)}
 ${body}
 </main>
 ${footer(lang)}
+</body>
+</html>
+`;
+}
+
+// A private page (the founding-guide invite): noindex, no canonical or share tags, not redirected to the visitor's
+// language (the link was sent in the guide's language), a header with only the logo, FR/EN and the theme, no menu.
+function hiddenLayout(p, { title, description, body }) {
+  const { lang, key } = p;
+  const t = T[lang];
+  const other = lang === 'fr' ? 'en' : 'fr';
+  const v = `?v=${assetVersion}`;
+  const alt = LANGS.map((l) => `<link rel="alternate" hreflang="${l}" href="${config.origin}${pathOf(key, l)}">`).join('\n');
+  return `<!doctype html>
+<html lang="${LOCALE[lang]}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>${esc(fill(title, lang))}</title>
+<meta name="description" content="${esc(text(description, lang))}">
+${alt}
+<meta name="theme-color" content="#0E1611" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F5F2EA" media="(prefers-color-scheme: light)">
+<link rel="icon" href="/assets/icon.svg${v}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png${v}">
+<link rel="preload" href="/assets/fonts/barlow_regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/barlow_condensed_bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/site.css${v}">
+<link rel="stylesheet" href="/assets/guide.css${v}">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<script src="/assets/site.js${v}" defer></script>
+<script type="module" src="/assets/guide.js${v}"></script>
+</head>
+<body class="guide-page">
+<a class="skip" href="#main">${t.skip}</a>
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="${PATHS.home[lang]}">${LOGO}<span>${config.app}</span></a>
+    <div class="tools">
+      <a class="lang" href="${pathOf(key, other)}" hreflang="${LOCALE[other]}" lang="${LOCALE[other]}" aria-label="${t.otherLangLabel}">${other.toUpperCase()}</a>
+      <button class="icon-btn theme" type="button" aria-label="${t.theme}"><span class="i-sun">${icon.sun}</span><span class="i-moon">${icon.moon}</span></button>
+    </div>
+  </div>
+</header>
+<main id="main">
+${body}
+</main>
+<footer class="guide-foot"><div class="wrap">© 2026 · ${t.footer.by} <a href="${config.studio.url}">${config.studio.name}</a> · <a href="mailto:${config.contact}">${config.contact}</a> · <a href="${PATHS.privacy[lang]}">${text(PRIVACY[lang].h1, lang)}</a></div></footer>
 </body>
 </html>
 `;
@@ -474,6 +525,24 @@ ${c.html}
     return layout(p, { title: `${g.title} · ${config.app}`, description: g.description, body, ld: [c.ld, faqLd(lang, g.faq)] });
   });
 
+  // Founding-guide invite: the page is a shell, assets/guide.js draws it from the invite (?k=<key>). Its words (and
+  // the species, in the app's order) go in as JSON; {contact} and {app} are filled in here, the rest by the script.
+  page('invite', lang, PATHS.invite[lang], (p) => {
+    const words = JSON.parse(JSON.stringify(INVITE[lang], (k, v) => (typeof v === 'string' ? fill(v, lang) : v)));
+    const data = {
+      lang, locale: LOCALE[lang], contact: config.contact, t: words,
+      species: SPECIES.map((s) => ({ id: s.id.toUpperCase().replaceAll('-', '_'), d: s.d === 'hunting' ? 'HUNT' : 'FISH', name: s[lang][1] })),
+    };
+    const body = `<div class="wrap guide" id="guide" aria-live="polite">
+<p class="g-eyebrow">${esc(words.eyebrow)}</p>
+<h1 id="g-h1">${esc(words.helloNoName)}</h1>
+<div id="g-view"><p class="g-muted g-loading">${esc(words.loading)}</p></div>
+<noscript><p class="notice">JavaScript.</p></noscript>
+</div>
+<script type="application/json" id="guide-data">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
+    return layout(p, { title: `${words.title} · ${config.app}`, description: words.description, body });
+  }, { hidden: true });
+
   // Tips and articles
   page('tips', lang, PATHS.tips[lang], (p) => {
     const h = TIPS[lang];
@@ -535,7 +604,7 @@ ${h.sections.map((s) => section(lang, s)).join('')}</div>`;
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 cpSync(join(ROOT, 'assets'), join(OUT, 'assets'), { recursive: true, filter: (f) => !f.endsWith('.ttf') });
-assetVersion = createHash('sha1').update(readFileSync(join(ROOT, 'assets/site.css'))).update(readFileSync(join(ROOT, 'assets/site.js'))).update(readFileSync(join(ROOT, 'assets/icon.svg'))).update(readFileSync(join(ROOT, 'assets/apple-touch-icon.png'))).digest('hex').slice(0, 8);
+assetVersion = createHash('sha1').update(readFileSync(join(ROOT, 'assets/site.css'))).update(readFileSync(join(ROOT, 'assets/guide.css'))).update(readFileSync(join(ROOT, 'assets/guide.js'))).update(readFileSync(join(ROOT, 'assets/site.js'))).update(readFileSync(join(ROOT, 'assets/icon.svg'))).update(readFileSync(join(ROOT, 'assets/apple-touch-icon.png'))).digest('hex').slice(0, 8);
 
 const write = (path, html) => {
   const file = join(OUT, path.endsWith('/') ? path + 'index.html' : path);
@@ -557,7 +626,7 @@ write('/robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${config.origin}/sitem
 write('/app-ads.txt', 'google.com, pub-7557144664039757, DIRECT, f08c47fec0942fa0\n');
 write('/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-${pages.map((p) => `<url><loc>${config.origin}${p.path}</loc>${LANGS.map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${config.origin}${pathOf(p.key, l)}"/>`).join('')}</url>`).join('\n')}
+${pages.filter((p) => !p.hidden).map((p) => `<url><loc>${config.origin}${p.path}</loc>${LANGS.map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${config.origin}${pathOf(p.key, l)}"/>`).join('')}</url>`).join('\n')}
 </urlset>
 `);
 write('/.htaccess', readFileSync(join(ROOT, 'tools/htaccess'), 'utf8'));
